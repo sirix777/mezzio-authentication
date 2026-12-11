@@ -280,6 +280,9 @@ An `AuthenticationContext` is either fully authenticated (both token and actor) 
 
 When `sirix/mezzio-routing-attributes` is installed, attributes auto-inject middleware. Without it, middleware must be registered manually.
 
+> [!WARNING]
+> Since 2.3.0 the attributes contribute their middleware only through `AggregatingRouteAttributeModifierInterface::getUniqueMiddleware()`; `getMiddleware()` returns an empty list. A route integration that only reads `getMiddleware()` adds no authentication at all. Composer prevents this for `sirix/mezzio-routing-attributes` (<1.4.2 conflicts); any other integration must support the aggregating interface.
+
 #### Combining `#[Authenticated]` and `#[GuestOnly]`
 
 Both attributes add their middleware as unique route middleware (requires `sirix/mezzio-routing-attributes` ^1.4.2), so a route can authenticate in exactly one way:
