@@ -132,7 +132,7 @@ $app->get('/api/me', [
 **With `sirix/mezzio-routing-attributes` (optional):**
 
 ```bash
-composer require "sirix/mezzio-routing-attributes"
+composer require "sirix/mezzio-routing-attributes:^1.4.2"
 ```
 
 ```php
@@ -279,6 +279,16 @@ An `AuthenticationContext` is either fully authenticated (both token and actor) 
 | `#[GuestOnly]` | `OptionalAuthenticateMiddleware` + `GuestOnlyMiddleware` |
 
 When `sirix/mezzio-routing-attributes` is installed, attributes auto-inject middleware. Without it, middleware must be registered manually.
+
+#### Combining `#[Authenticated]` and `#[GuestOnly]`
+
+Both attributes add their middleware as unique route middleware (requires `sirix/mezzio-routing-attributes` ^1.4.2), so a route can authenticate in exactly one way:
+
+- The same declaration on the class and on a method, such as `#[Authenticated(profile: 'web')]` twice, adds its middleware once.
+- `#[Authenticated]` together with `#[GuestOnly]`, or two declarations with different `profile` values, fail route extraction with `InvalidRouteDefinitionException`: `Unique middleware key "sirix.authentication.authenticate" for route class "..." identifies conflicting middleware services.` Move the route to another class or remove one of the attributes.
+- `#[Authenticated]` and `#[Authenticated(profile: 'default')]` are different declarations and conflict, even when `default` is the default profile.
+
+Middleware listed by hand in a route attribute's `middleware` argument or in `routes.php` is not checked.
 
 ## Request Attributes
 
