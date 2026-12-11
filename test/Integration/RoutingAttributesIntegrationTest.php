@@ -47,11 +47,13 @@ use Sirix\Mezzio\Routing\Attributes\Extractor\RouteDataNormalizer;
 use Sirix\Mezzio\Routing\Attributes\Extractor\RouteDefinitionBuilder;
 use Sirix\Mezzio\Routing\Attributes\MiddlewarePipelineFactory;
 use Sirix\Mezzio\Routing\Attributes\ServiceMiddlewareResolver;
+use SirixTest\Mezzio\Authentication\Integration\Fixture\AuthenticatedClassGuestOnlyMethodRouteHandler;
 use SirixTest\Mezzio\Authentication\Integration\Fixture\AuthenticatedRouteHandler;
 use SirixTest\Mezzio\Authentication\Integration\Fixture\GuestOnlyRouteHandler;
 use SirixTest\Mezzio\Authentication\Integration\Fixture\MixedProfileAuthenticatedRouteHandler;
 use SirixTest\Mezzio\Authentication\Integration\Fixture\ProfiledAndDefaultAuthenticatedRouteHandler;
 use SirixTest\Mezzio\Authentication\Integration\Fixture\RepeatedAuthenticatedRouteHandler;
+use SirixTest\Mezzio\Authentication\Integration\Fixture\RepeatedGuestOnlyRouteHandler;
 use SirixTest\Mezzio\Authentication\Support\ArrayContainer;
 use SirixTest\Mezzio\Authentication\Support\InMemoryTokenStorage;
 use SirixTest\Mezzio\Authentication\Support\Psr7Factory;
@@ -185,6 +187,39 @@ final class RoutingAttributesIntegrationTest extends TestCase
         $this->expectExceptionMessage('Unique middleware key "sirix.authentication.authenticate"');
 
         $this->methodRouteMiddlewareDisplay(ProfiledAndDefaultAuthenticatedRouteHandler::class, false);
+    }
+
+    #[Test]
+    public function authenticatedWithGuestOnlyFailsExtraction(): void
+    {
+        $this->expectException(InvalidRouteDefinitionException::class);
+        $this->expectExceptionMessage('Unique middleware key "sirix.authentication.authenticate"');
+
+        $this->methodRouteMiddlewareDisplay(AuthenticatedClassGuestOnlyMethodRouteHandler::class, false);
+    }
+
+    #[Test]
+    public function repeatedGuestOnlyAddsMiddlewareOnceInNonCachedMode(): void
+    {
+        self::assertSame(
+            $this->repeatedGuestOnlyDisplay(),
+            $this->methodRouteMiddlewareDisplay(RepeatedGuestOnlyRouteHandler::class, false),
+        );
+    }
+
+    #[Test]
+    public function repeatedGuestOnlyAddsMiddlewareOnceInCachedMode(): void
+    {
+        self::assertSame(
+            $this->repeatedGuestOnlyDisplay(),
+            $this->methodRouteMiddlewareDisplay(RepeatedGuestOnlyRouteHandler::class, true),
+        );
+    }
+
+    private function repeatedGuestOnlyDisplay(): string
+    {
+        return OptionalAuthenticateMiddleware::class . ' [factory: ' . ProfileMiddlewareFactory::class . '] -> '
+            . GuestOnlyMiddleware::class . ' -> ' . RepeatedGuestOnlyRouteHandler::class . '::show';
     }
 
     /**
