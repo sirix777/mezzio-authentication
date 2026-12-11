@@ -23,6 +23,7 @@ use Sirix\Mezzio\Authentication\Contract\TokenInterface;
 use Sirix\Mezzio\Authentication\Contract\TokenStorageProviderInterface;
 use Sirix\Mezzio\Authentication\Contract\TokenTransportInterface;
 use Sirix\Mezzio\Authentication\Factory\AuthenticationProfileProviderFactory;
+use Sirix\Mezzio\Authentication\Factory\ProfileMiddlewareFactory;
 use Sirix\Mezzio\Authentication\Middleware\AuthenticateMiddleware;
 use Sirix\Mezzio\Authentication\Middleware\GuestOnlyMiddleware;
 use Sirix\Mezzio\Authentication\Middleware\OptionalAuthenticateMiddleware;
@@ -36,6 +37,7 @@ use Sirix\Mezzio\Routing\Attributes\Cache\RouteCacheLoader;
 use Sirix\Mezzio\Routing\Attributes\Cache\RouteCacheStorage;
 use Sirix\Mezzio\Routing\Attributes\CompiledRouteRegistrarCache;
 use Sirix\Mezzio\Routing\Attributes\DuplicateRouteResolver;
+use Sirix\Mezzio\Routing\Attributes\Exception\InvalidRouteDefinitionException;
 use Sirix\Mezzio\Routing\Attributes\Extractor\AttributeRouteExtractor;
 use Sirix\Mezzio\Routing\Attributes\Extractor\AttributeRouteExtractorInterface;
 use Sirix\Mezzio\Routing\Attributes\Extractor\ClassEligibilityValidator;
@@ -47,6 +49,9 @@ use Sirix\Mezzio\Routing\Attributes\MiddlewarePipelineFactory;
 use Sirix\Mezzio\Routing\Attributes\ServiceMiddlewareResolver;
 use SirixTest\Mezzio\Authentication\Integration\Fixture\AuthenticatedRouteHandler;
 use SirixTest\Mezzio\Authentication\Integration\Fixture\GuestOnlyRouteHandler;
+use SirixTest\Mezzio\Authentication\Integration\Fixture\MixedProfileAuthenticatedRouteHandler;
+use SirixTest\Mezzio\Authentication\Integration\Fixture\ProfiledAndDefaultAuthenticatedRouteHandler;
+use SirixTest\Mezzio\Authentication\Integration\Fixture\RepeatedAuthenticatedRouteHandler;
 use SirixTest\Mezzio\Authentication\Support\ArrayContainer;
 use SirixTest\Mezzio\Authentication\Support\InMemoryTokenStorage;
 use SirixTest\Mezzio\Authentication\Support\Psr7Factory;
@@ -144,6 +149,68 @@ final class RoutingAttributesIntegrationTest extends TestCase
         ;
 
         $this->assertExecutableProfileRoutes($compiledRouteRegistrarCache, $container, $cachedCollector);
+    }
+
+    #[Test]
+    public function repeatedAuthenticatedAddsMiddlewareOnceInNonCachedMode(): void
+    {
+        self::assertSame(
+            AuthenticateMiddleware::class . ' [factory: ' . ProfileMiddlewareFactory::class . '] -> ' . RepeatedAuthenticatedRouteHandler::class . '::show',
+            $this->methodRouteMiddlewareDisplay(RepeatedAuthenticatedRouteHandler::class, false),
+        );
+    }
+
+    #[Test]
+    public function repeatedAuthenticatedAddsMiddlewareOnceInCachedMode(): void
+    {
+        self::assertSame(
+            AuthenticateMiddleware::class . ' [factory: ' . ProfileMiddlewareFactory::class . '] -> ' . RepeatedAuthenticatedRouteHandler::class . '::show',
+            $this->methodRouteMiddlewareDisplay(RepeatedAuthenticatedRouteHandler::class, true),
+        );
+    }
+
+    #[Test]
+    public function authenticatedWithDifferentProfilesFailsExtraction(): void
+    {
+        $this->expectException(InvalidRouteDefinitionException::class);
+        $this->expectExceptionMessage('Unique middleware key "sirix.authentication.authenticate"');
+
+        $this->methodRouteMiddlewareDisplay(MixedProfileAuthenticatedRouteHandler::class, false);
+    }
+
+    #[Test]
+    public function authenticatedWithAndWithoutProfileFailsExtraction(): void
+    {
+        $this->expectException(InvalidRouteDefinitionException::class);
+        $this->expectExceptionMessage('Unique middleware key "sirix.authentication.authenticate"');
+
+        $this->methodRouteMiddlewareDisplay(ProfiledAndDefaultAuthenticatedRouteHandler::class, false);
+    }
+
+    /**
+     * Registers the single method route of a plain (callable-mode) fixture class and returns its
+     * middleware display; in cached mode the display is read back from the compiled artifact.
+     *
+     * @param class-string $className
+     */
+    private function methodRouteMiddlewareDisplay(string $className, bool $cached): mixed
+    {
+        $cache          = $cached ? $this->createCompiledCache() : new NullRouteRegistrarCache();
+        $routeCollector = $this->createCollector();
+
+        $this->createProvider([$className], $cache, $this->createExtractor(true))->registerRoutes($routeCollector);
+
+        if ($cached) {
+            $routeCollector = $this->createCollector();
+            $this->createProvider([], $cache, $this->createStub(AttributeRouteExtractorInterface::class))
+                ->registerRoutes($routeCollector)
+            ;
+        }
+
+        $routes = $routeCollector->getRoutes();
+        self::assertCount(1, $routes);
+
+        return $routes[0]->getOptions()[self::MIDDLEWARE_DISPLAY] ?? null;
     }
 
     private function assertExecutableProfileRoutes(
@@ -328,12 +395,12 @@ final class RoutingAttributesIntegrationTest extends TestCase
         );
     }
 
-    private function createExtractor(): AttributeRouteExtractor
+    private function createExtractor(bool $allowNonPsr15MethodRoutes = false): AttributeRouteExtractor
     {
         $routeAttributeReader = new RouteAttributeReader();
 
         return new AttributeRouteExtractor(
-            new ClassEligibilityValidator(),
+            new ClassEligibilityValidator($allowNonPsr15MethodRoutes),
             $routeAttributeReader,
             new RouteDefinitionBuilder(
                 $routeAttributeReader,
