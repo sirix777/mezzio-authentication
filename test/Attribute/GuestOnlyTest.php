@@ -12,8 +12,11 @@ use Sirix\Mezzio\Authentication\Attribute\GuestOnly;
 use Sirix\Mezzio\Authentication\Factory\ProfileMiddlewareFactory;
 use Sirix\Mezzio\Authentication\Middleware\GuestOnlyMiddleware;
 use Sirix\Mezzio\Authentication\Middleware\OptionalAuthenticateMiddleware;
+use Sirix\Mezzio\Routing\Contracts\AggregatingRouteAttributeModifierInterface;
 use Sirix\Mezzio\Routing\Contracts\MiddlewareSpecification;
 use Sirix\Mezzio\Routing\Contracts\RouteAttributeModifierInterface;
+
+use function array_keys;
 
 final class GuestOnlyTest extends TestCase
 {
@@ -25,29 +28,54 @@ final class GuestOnlyTest extends TestCase
     }
 
     #[Test]
-    public function returnsBothMiddlewares(): void
+    public function implementsAggregatingRouteAttributeModifierInterface(): void
     {
-        $guestOnly = new GuestOnly();
-        self::assertSame([
-            OptionalAuthenticateMiddleware::class,
-            GuestOnlyMiddleware::class,
-        ], $guestOnly->getMiddleware());
+        self::assertInstanceOf(AggregatingRouteAttributeModifierInterface::class, new GuestOnly());
     }
 
     #[Test]
-    public function returnsMixedListForNamedProfile(): void
+    public function returnsNoPlainMiddleware(): void
     {
-        $guestOnly  = new GuestOnly(profile: 'web');
-        $middleware = $guestOnly->getMiddleware();
+        self::assertSame([], (new GuestOnly())->getMiddleware());
+        self::assertSame([], (new GuestOnly(profile: 'web'))->getMiddleware());
+    }
 
-        self::assertCount(2, $middleware);
-        self::assertInstanceOf(MiddlewareSpecification::class, $middleware[0]);
-        self::assertSame(OptionalAuthenticateMiddleware::class, $middleware[0]->service);
-        self::assertSame(ProfileMiddlewareFactory::class, $middleware[0]->factory);
+    #[Test]
+    public function returnsUniqueMiddlewareInOrder(): void
+    {
+        self::assertSame([
+            'sirix.authentication.authenticate' => OptionalAuthenticateMiddleware::class,
+            'sirix.authentication.guest_only'   => GuestOnlyMiddleware::class,
+        ], (new GuestOnly())->getUniqueMiddleware());
+    }
+
+    #[Test]
+    public function returnsUniqueSpecificationForNamedProfile(): void
+    {
+        $middleware = (new GuestOnly(profile: 'web'))->getUniqueMiddleware();
+
+        self::assertSame(
+            ['sirix.authentication.authenticate', 'sirix.authentication.guest_only'],
+            array_keys($middleware),
+        );
+        $specification = $middleware['sirix.authentication.authenticate'];
+        self::assertInstanceOf(MiddlewareSpecification::class, $specification);
+        self::assertSame(OptionalAuthenticateMiddleware::class, $specification->service);
+        self::assertSame(ProfileMiddlewareFactory::class, $specification->factory);
         self::assertSame([
             'profile' => 'web',
-        ], $middleware[0]->arguments);
-        self::assertSame(GuestOnlyMiddleware::class, $middleware[1]);
+        ], $specification->arguments);
+        self::assertSame(GuestOnlyMiddleware::class, $middleware['sirix.authentication.guest_only']);
+    }
+
+    #[Test]
+    public function mergeDefaultsReturnsDefaultsUnchanged(): void
+    {
+        self::assertSame([
+            'a' => 1,
+        ], (new GuestOnly(profile: 'web'))->mergeDefaults([
+            'a' => 1,
+        ]));
     }
 
     #[Test]

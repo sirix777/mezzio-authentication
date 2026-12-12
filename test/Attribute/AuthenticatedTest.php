@@ -11,8 +11,11 @@ use ReflectionClass;
 use Sirix\Mezzio\Authentication\Attribute\Authenticated;
 use Sirix\Mezzio\Authentication\Factory\ProfileMiddlewareFactory;
 use Sirix\Mezzio\Authentication\Middleware\AuthenticateMiddleware;
+use Sirix\Mezzio\Routing\Contracts\AggregatingRouteAttributeModifierInterface;
 use Sirix\Mezzio\Routing\Contracts\MiddlewareSpecification;
 use Sirix\Mezzio\Routing\Contracts\RouteAttributeModifierInterface;
+
+use function array_keys;
 
 final class AuthenticatedTest extends TestCase
 {
@@ -24,25 +27,52 @@ final class AuthenticatedTest extends TestCase
     }
 
     #[Test]
-    public function returnsAuthenticateMiddleware(): void
+    public function implementsAggregatingRouteAttributeModifierInterface(): void
     {
-        $authenticated = new Authenticated();
-        self::assertSame([AuthenticateMiddleware::class], $authenticated->getMiddleware());
+        self::assertInstanceOf(AggregatingRouteAttributeModifierInterface::class, new Authenticated());
     }
 
     #[Test]
-    public function returnsMiddlewareSpecificationForNamedProfile(): void
+    public function returnsNoPlainMiddleware(): void
     {
-        $authenticated = new Authenticated(profile: 'api');
-        $middleware    = $authenticated->getMiddleware();
+        self::assertSame([], (new Authenticated())->getMiddleware());
+        self::assertSame([], (new Authenticated(profile: 'api'))->getMiddleware());
+    }
 
-        self::assertCount(1, $middleware);
-        self::assertInstanceOf(MiddlewareSpecification::class, $middleware[0]);
-        self::assertSame(AuthenticateMiddleware::class, $middleware[0]->service);
-        self::assertSame(ProfileMiddlewareFactory::class, $middleware[0]->factory);
+    #[Test]
+    public function returnsUniqueAuthenticateMiddleware(): void
+    {
+        self::assertSame(
+            [
+                'sirix.authentication.authenticate' => AuthenticateMiddleware::class,
+            ],
+            (new Authenticated())->getUniqueMiddleware(),
+        );
+    }
+
+    #[Test]
+    public function returnsUniqueMiddlewareSpecificationForNamedProfile(): void
+    {
+        $middleware = (new Authenticated(profile: 'api'))->getUniqueMiddleware();
+
+        self::assertSame(['sirix.authentication.authenticate'], array_keys($middleware));
+        $specification = $middleware['sirix.authentication.authenticate'];
+        self::assertInstanceOf(MiddlewareSpecification::class, $specification);
+        self::assertSame(AuthenticateMiddleware::class, $specification->service);
+        self::assertSame(ProfileMiddlewareFactory::class, $specification->factory);
         self::assertSame([
             'profile' => 'api',
-        ], $middleware[0]->arguments);
+        ], $specification->arguments);
+    }
+
+    #[Test]
+    public function mergeDefaultsReturnsDefaultsUnchanged(): void
+    {
+        self::assertSame([
+            'a' => 1,
+        ], (new Authenticated(profile: 'api'))->mergeDefaults([
+            'a' => 1,
+        ]));
     }
 
     #[Test]
