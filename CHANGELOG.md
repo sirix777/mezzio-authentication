@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sirix/mezzio-routing-attributes` <1.4.2.
 - Upgrading: re-warm the compiled route cache; artifacts built by earlier
   versions keep the old middleware lists.
+- Development: dropped Rector's `SetList::NAMING` from `rector.php`; Rector 2.9
+  removed the set.
 
 ## [2.2.1] - 2026-11-22
 
