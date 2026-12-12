@@ -47,8 +47,8 @@ final readonly class GuestOnly implements AggregatingRouteAttributeModifierInter
 
         // Shares #[Authenticated]'s key, so combining the two on one route fails route extraction.
         return [
-            Authenticated::UNIQUE_KEY => $authenticate,
-            self::GUEST_ONLY_KEY      => GuestOnlyMiddleware::class,
+            Authenticated::AUTHENTICATE_KEY => $authenticate,
+            self::GUEST_ONLY_KEY            => GuestOnlyMiddleware::class,
         ];
     }
 }

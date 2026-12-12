@@ -17,7 +17,7 @@ final readonly class Authenticated implements AggregatingRouteAttributeModifierI
      * Shared with #[GuestOnly]: a route may authenticate in exactly one way, so a different value
      * under this key (another profile, or a guest-only route) fails route extraction.
      */
-    public const string UNIQUE_KEY = 'sirix.authentication.authenticate';
+    public const string AUTHENTICATE_KEY = 'sirix.authentication.authenticate';
 
     public function __construct(public ?string $profile = null) {}
 
@@ -40,12 +40,12 @@ final readonly class Authenticated implements AggregatingRouteAttributeModifierI
     {
         if (null === $this->profile) {
             return [
-                self::UNIQUE_KEY => AuthenticateMiddleware::class,
+                self::AUTHENTICATE_KEY => AuthenticateMiddleware::class,
             ];
         }
 
         return [
-            self::UNIQUE_KEY => new MiddlewareSpecification(
+            self::AUTHENTICATE_KEY => new MiddlewareSpecification(
                 AuthenticateMiddleware::class,
                 ProfileMiddlewareFactory::class,
                 [
